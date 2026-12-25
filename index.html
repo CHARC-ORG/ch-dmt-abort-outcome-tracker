@@ -165,6 +165,28 @@ const KEY_POOL     = "nndmt_pool_v1";
 const KEY_PID      = "nndmt_pid_v1";
 const KEY_AGEBAND  = "nndmt_ageband_v1";
 
+// ─── Dose model version ────────────────────────────────────────────────────
+// Stamped onto every session at save time and carried out in every export.
+//
+// The milligram figure is a model output, not a measurement, and the model
+// changes. Sessions keep the number they were saved with, so without this
+// stamp a pooled dataset mixes rows computed by different models and the dose
+// column cannot be analysed at all.
+//
+// BUMP THIS whenever a change makes the same inputs produce a different
+// milligram or temperature figure — a new curve, a changed efficiency table,
+// a changed carrier or hold factor. Do not bump it for device lists, labels
+// or layout, which leave the arithmetic alone.
+//
+//   1.0.0  Initial model. T = 80 + 4.5W for every device, 510 carts included.
+//   1.1.0  510 carts get their own curve (cartWToTemp). Bump to this in the
+//          same PR that lands that curve — it roughly triples cart estimates.
+//
+// Sessions logged before versioning carry no stamp and export as
+// "unknown_pre_1_0_0", which is the honest answer: they were computed by 1.0.0
+// but nothing recorded it at the time.
+const DOSE_MODEL_VERSION = "1.0.0";
+
 // ─── Research contribution export ──────────────────────────────────────────
 // A contribution file is built here, on the participant's own device, and is
 // never sent anywhere by this page. There is no server, no account and no
@@ -241,7 +263,7 @@ function doseBand(mg) {
 
 const CONTRIB_FIELDS = [
   "contribution_set", "week", "age_band", "device_class", "temp_band_c",
-  "dose_band_mg", "dose_zone", "onset_to_first_inhale", "kip_at_first_inhale",
+  "dose_band_mg", "dose_zone", "dose_model_version", "onset_to_first_inhale", "kip_at_first_inhale",
   "kip_at_peak", "outcome", "time_to_pain_change", "psychedelic_intensity_0_10",
   "sitter", "physical_side_effects", "psychological_side_effects",
 ];
@@ -258,6 +280,7 @@ function buildContribution(sessions, ageBand) {
     temp_band_c: tempBand(s.tempC),
     dose_band_mg: doseBand(s.mgEst),
     dose_zone: s.zone || "",
+    dose_model_version: s.modelVersion || "unknown_pre_1_0_0",
     onset_to_first_inhale: s.onsetToVape || "",
     kip_at_first_inhale: s.kipAtVape || "",
     kip_at_peak: s.kipPeak || "",
@@ -509,6 +532,7 @@ function App() {
       mgLo: Math.round(result.lo * 10) / 10,
       mgHi: Math.round(result.hi * 10) / 10,
       zone: zone.label,
+      modelVersion: DOSE_MODEL_VERSION,
       // Clinical fields
       onsetToVape: logOnsetToVape,
       kipAtVape: logKipAtVape,
@@ -554,14 +578,14 @@ function App() {
   const exportCSV = () => {
     const headers = [
       "timestamp","participant_id","device","temp_c","temp_eff_pct",
-      "mg_est","mg_lo","mg_hi","zone",
+      "mg_est","mg_lo","mg_hi","zone","dose_model_version",
       "onset_to_first_vape","kip_at_first_vape","kip_at_peak",
       "outcome","time_to_effect","psychedelic_intensity_0_10","sitter_present",
       "physical_side_effects","mental_side_effects","notes"
     ];
     const rows = sessions.map(s => [
       s.ts, s.pid, s.device, s.tempC, s.tempEffPct,
-      s.mgEst, s.mgLo, s.mgHi, s.zone,
+      s.mgEst, s.mgLo, s.mgHi, s.zone, s.modelVersion || "unknown_pre_1_0_0",
       s.onsetToVape, s.kipAtVape, s.kipPeak,
       s.outcome, s.timeToEffect, s.intensity, s.sitter,
       `"${(s.physicalFx||[]).join("; ")}"`,
@@ -1251,6 +1275,7 @@ function App() {
                   Device class (category and coil only)<br/>
                   Temperature, in 10 °C bands<br/>
                   Estimated dose, in 2.5 mg bands<br/>
+                  The dose model version that produced it<br/>
                   Week of the attempt, not the day<br/>
                   Kip at first inhale and at peak<br/>
                   Onset timing and time to pain change<br/>
@@ -1271,6 +1296,13 @@ function App() {
                   Your name, email, location — the tracker never asks for these in the first place
                 </div>
               </div>
+            </div>
+            <div style={{ fontSize: 11, color: "#898781", lineHeight: 1.7, marginTop: 10 }}>
+              Each row carries the version of the dose model that produced its milligram figure.
+              The estimate is a model output, not a measurement, and the model changes: sessions keep
+              the number they were saved with, so without the version a pooled dataset would mix rows
+              computed different ways. Sessions logged before this was added read
+              "unknown_pre_1_0_0".
             </div>
             <div style={{ fontSize: 11, color: "#898781", lineHeight: 1.7, marginTop: 10 }}>
               Sessions in one file share a random set number, so a researcher can see that several
@@ -1341,7 +1373,7 @@ function App() {
                         Save as CSV
                       </button>
                       <button style={S.btn}
-                        onClick={() => downloadFile(`ch_dmt_contribution_${contribPreview[0].contribution_set}.json`, JSON.stringify({ instrument: "ch-dmt-abort-outcome-tracker", schema: "contribution-v1", built: isoWeek(new Date().toISOString()), rows: contribPreview }, null, 2), "application/json")}>
+                        onClick={() => downloadFile(`ch_dmt_contribution_${contribPreview[0].contribution_set}.json`, JSON.stringify({ instrument: "ch-dmt-abort-outcome-tracker", schema: "contribution-v1", built_with_model_version: DOSE_MODEL_VERSION, built: isoWeek(new Date().toISOString()), rows: contribPreview }, null, 2), "application/json")}>
                         Save as JSON
                       </button>
                       <button style={S.btn} onClick={() => setContribPreview(null)}>Discard</button>

@@ -74,6 +74,7 @@ your downloads folder, and whether it goes any further is your decision.
 | Device class — category and coil only | Free-text notes, every word |
 | Temperature in 10 °C bands | Participant ID, hashed or not |
 | Estimated dose in 2.5 mg bands | Exact dates and times |
+| The dose model version behind that figure | |
 | ISO week of the attempt | Exact voltage, resistance, wattage |
 | Kip at first inhale and at peak | Exact dose and temperature figures |
 | Onset timing, time to pain change | Exact age |
@@ -84,6 +85,22 @@ Sessions in one file share a random **contribution set** number, so repeated
 attempts by one person stay analysable as a series. It is regenerated on every
 export and is not derived from your participant ID, so two files you build cannot
 be joined to each other.
+
+Every row carries `dose_model_version`, the version of the dose model that produced its
+milligram figure, stamped at save time. The estimate is a model output and the model changes;
+sessions keep the number they were saved with, so a pooled dataset without the version mixes
+rows computed different ways. Bump `DOSE_MODEL_VERSION` in `index.html` in the same PR as any
+change that moves the arithmetic.
+
+| Version | What it is |
+|---|---|
+| `1.0.0_unstamped` | Logged before versioning. Computed by 1.0.0; the value says so and says it was inferred |
+| `1.0.0` | Initial model, `T = 80 + 4.5W` for every device including 510 carts |
+| `1.1.0` | 510 carts get their own curve, merged 25 Dec 2026 |
+
+**1.0.0 and 1.1.0 are not comparable for 510 carts.** A 1.4 Ω cart at 2.8 V read 105 °C,
+efficiency 0.30 and 3.0 mg under 1.0.0; the same inputs give 184 °C, 0.90 and 9.1 mg under
+1.1.0. Pod, e-rig, sub-ohm and e-mesh rows are unaffected.
 
 The tab shows the complete set of rows before anything is written to disk, and
 the export is a pure function of what you see, so the preview and the file cannot
