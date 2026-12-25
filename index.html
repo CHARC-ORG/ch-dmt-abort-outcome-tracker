@@ -38,6 +38,11 @@
       <span class="badge badge-amber">Not medical advice</span>
     </div>
   </div>
+  <div class="disclaimer" style="background:#eef4fd;border-color:#2a78d6;color:#0b0b0b">
+    <strong>New to this?</strong> Set the device up first.
+    The <a href="https://charc-org.github.io/CH-Aborting-Vape-Device-Guide/" target="_blank">DMT vape setup guide</a> covers which device to choose,
+    what to set it to, how to fill it and how to take the puff. Come back here to log what happened.
+  </div>
   <div class="disclaimer">
     <strong>Research data collection instrument.</strong> Logs abort attempts to build a community dataset for Psychedelic Science 2027. Your participant ID is anonymous — never linked to your name or contact information. DMT is a Schedule I substance in the US and regulated in most jurisdictions. Harm reduction and research only.
   </div>
@@ -45,7 +50,8 @@
   <div class="site-footer">
     <strong>CH nnDMT Abort Outcome Tracker</strong> · Longitudinal research instrument ·
     <a href="https://github.com/CHARC-ORG/ch-dmt-abort-outcome-tracker" target="_blank">GitHub</a> ·
-    <a href="https://github.com/CHARC-ORG/nndmt-ch-dose-estimator" target="_blank">Companion dose estimator</a> ·
+    <a href="https://charc-org.github.io/nndmt-ch-dose-estimator/" target="_blank">Companion dose estimator</a> ·
+    <a href="https://github.com/CHARC-ORG/ch-dmt-abort-outcome-tracker" target="_blank">Source</a> ·
     MIT License · Not a medical device
   </div>
 </div>
@@ -86,9 +92,11 @@ const { useState, useEffect, useCallback } = React;
 
 // ─── Device model ──────────────────────────────────────────────────────────
 const podProfiles = {
+  xros6:    { label: "XROS 6 (adjustable)", dW: { 0.4:18, 0.6:18, 0.8:12, 1.0:12, 1.2:10 } },
+  xros5:    { label: "XROS 5 (adjustable)", dW: { 0.4:18, 0.6:18, 0.8:12, 1.0:12, 1.2:10 } },
   xros_pro: { label: "XROS Pro (5–28W)", dW: { 0.4:22, 0.6:18, 0.8:16, 1.0:12, 1.2:10 } },
   xros4:    { label: "XROS 4 (5–20W)",  dW: { 0.4:18, 0.6:16, 0.8:14, 1.0:11, 1.2:9  } },
-  xros3:    { label: "XROS 3 (11W)",    dW: { 0.4:11, 0.6:11, 0.8:11, 1.0:11, 1.2:11 } },
+  xros3:    { label: "XROS 3 — fixed 11W, usually too cool", dW: { 0.4:11, 0.6:11, 0.8:11, 1.0:11, 1.2:11 } },
   xlim_sq2: { label: "Xlim SQ2 (5–30W)",dW: { 0.4:25, 0.6:20, 0.8:16, 1.0:12, 1.2:10 } },
   calib_g3: { label: "Caliburn G3 (15W)",dW:{ 0.4:14, 0.6:13, 0.8:12, 1.0:10, 1.2:8  } },
   vinci3:   { label: "Vinci 3 (5–50W)", dW: { 0.4:30, 0.6:25, 0.8:20, 1.0:15, 1.2:12 } },
@@ -192,7 +200,7 @@ function App() {
   // Calculator state
   const [devCat, setDevCat] = useState("510");
   const [coil510, setCoil510] = useState("ccell");
-  const [res510, setRes510] = useState(1.0);
+  const [res510, setRes510] = useState(1.4);
   const [volt510, setVolt510] = useState(2.8);
   const [podDev, setPodDev] = useState("xros_pro");
   const [podRes, setPodRes] = useState(0.8);
@@ -585,15 +593,28 @@ function App() {
                   </select>
                   <label style={S.label}>Resistance (Ω)</label>
                   <select style={S.select} value={res510} onChange={e => setRes510(parseFloat(e.target.value))}>
-                    <option value="0.5">0.5Ω sub-ohm</option><option value="1.0">1.0Ω standard</option>
-                    <option value="1.5">1.5Ω</option><option value="2.0">2.0Ω</option>
+                    <option value="1.0">1.0Ω</option>
+                    <option value="1.2">1.2Ω</option>
+                    <option value="1.4">1.4Ω — CCELL SE / EVO / Kera, TH2 / M6T</option>
+                    <option value="1.7">1.7Ω — CCELL EVO MAX (current standard)</option>
+                    <option value="1.9">1.9Ω</option>
+                    <option value="2.1">2.1Ω</option>
+                    <option value="2.8">2.8Ω — iKrusher Avaz Pro</option>
                   </select>
+                  <div style={{ fontSize: 11, color: "#898781", marginTop: -2, marginBottom: 6 }}>
+                    Most retailers don't print the resistance. If yours isn't on the box, read it off
+                    a battery with an ohm display before you set a voltage — guessing changes the
+                    estimate by more than any other field.
+                  </div>
                   <label style={S.label}>Battery voltage</label>
                   <select style={S.select} value={volt510} onChange={e => setVolt510(parseFloat(e.target.value))}>
-                    <option value="2.4">2.4V — cool</option><option value="2.8">2.8V — optimal</option>
-                    <option value="3.2">3.2V — mid</option><option value="3.4">3.4V</option>
-                    <option value="3.6">3.6V — combustion begins</option><option value="4.0">4.0V — significant combustion</option>
+                    {[2.0,2.2,2.4,2.6,2.8,3.0,3.2,3.4,3.6,3.8,4.0].map(v =>
+                      <option key={v} value={v}>{v.toFixed(1)}V</option>)}
                   </select>
+                  <div style={{ fontSize: 11, color: "#898781", marginTop: -2, marginBottom: 6 }}>
+                    Whether a voltage is cool, right or burning depends on the cart's resistance, so
+                    read the estimated temperature below rather than the voltage itself.
+                  </div>
                 </>}
 
                 {devCat === "pod" && <>
