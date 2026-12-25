@@ -194,13 +194,19 @@ const KEY_AGEBAND  = "nndmt_ageband_v1";
 // or layout, which leave the arithmetic alone.
 //
 //   1.0.0  Initial model. T = 80 + 4.5W for every device, 510 carts included.
-//   1.1.0  510 carts get their own curve (cartWToTemp). Bump to this in the
-//          same PR that lands that curve — it roughly triples cart estimates.
+//   1.1.0  510 carts get their own curve (cartWToTemp), merged 25 Dec 2026.
+//
+// 1.0.0 AND 1.1.0 ARE NOT COMPARABLE FOR 510 CARTS. Under 1.0.0 a 1.4 ohm cart
+// at 2.8V came out at 105 C, with efficiency pinned to its 0.30 floor, and
+// 3.0 mg; under 1.1.0 the same inputs give 184 C, 0.90 and 9.1 mg. Every 510
+// row logged before 25 Dec 2026 is roughly a third of what those inputs give
+// now. Pod, e-rig, sub-ohm and e-mesh rows are unaffected: only the cart curve
+// changed.
 //
 // Sessions logged before versioning carry no stamp and export as
-// "unknown_pre_1_0_0", which is the honest answer: they were computed by 1.0.0
-// but nothing recorded it at the time.
-const DOSE_MODEL_VERSION = "1.0.0";
+// "1.0.0_unstamped": they were computed by 1.0.0, but nothing recorded it at
+// the time, so the value names the model and says that it was inferred.
+const DOSE_MODEL_VERSION = "1.1.0";
 
 // ─── Research contribution export ──────────────────────────────────────────
 // A contribution file is built here, on the participant's own device, and is
@@ -295,7 +301,7 @@ function buildContribution(sessions, ageBand) {
     temp_band_c: tempBand(s.tempC),
     dose_band_mg: doseBand(s.mgEst),
     dose_zone: s.zone || "",
-    dose_model_version: s.modelVersion || "unknown_pre_1_0_0",
+    dose_model_version: s.modelVersion || "1.0.0_unstamped",
     onset_to_first_inhale: s.onsetToVape || "",
     kip_at_first_inhale: s.kipAtVape || "",
     kip_at_peak: s.kipPeak || "",
@@ -600,7 +606,7 @@ function App() {
     ];
     const rows = sessions.map(s => [
       s.ts, s.pid, s.device, s.tempC, s.tempEffPct,
-      s.mgEst, s.mgLo, s.mgHi, s.zone, s.modelVersion || "unknown_pre_1_0_0",
+      s.mgEst, s.mgLo, s.mgHi, s.zone, s.modelVersion || "1.0.0_unstamped",
       s.onsetToVape, s.kipAtVape, s.kipPeak,
       s.outcome, s.timeToEffect, s.intensity, s.sitter,
       `"${(s.physicalFx||[]).join("; ")}"`,
@@ -1317,7 +1323,9 @@ function App() {
               The estimate is a model output, not a measurement, and the model changes: sessions keep
               the number they were saved with, so without the version a pooled dataset would mix rows
               computed different ways. Sessions logged before this was added read
-              "unknown_pre_1_0_0".
+              "1.0.0_unstamped", and for 510 carts those are not comparable with newer rows: the
+              cart temperature curve was corrected on 25 December 2026, and the estimates roughly
+              tripled.
             </div>
             <div style={{ fontSize: 11, color: "#898781", lineHeight: 1.7, marginTop: 10 }}>
               Sessions in one file share a random set number, so a researcher can see that several
