@@ -62,6 +62,39 @@ a longitudinal dataset that no published study has produced for DMT CH abort.
 
 ---
 
+## Contributing your data to research
+
+The **Contribute my data** tab builds a file of your sessions in a form meant for a
+research team, and nothing more. It runs entirely in your browser: there is no
+server, no account, no sign-up and no network call behind it. The file lands in
+your downloads folder, and whether it goes any further is your decision.
+
+| In the file | Stays on your device |
+|---|---|
+| Device class — category and coil only | Free-text notes, every word |
+| Temperature in 10 °C bands | Participant ID, hashed or not |
+| Estimated dose in 2.5 mg bands | Exact dates and times |
+| ISO week of the attempt | Exact voltage, resistance, wattage |
+| Kip at first inhale and at peak | Exact dose and temperature figures |
+| Onset timing, time to pain change | Exact age |
+| Outcome, intensity, sitter, side effects | Name, email, location (never collected) |
+| Age band, if you choose one | |
+
+Sessions in one file share a random **contribution set** number, so repeated
+attempts by one person stay analysable as a series. It is regenerated on every
+export and is not derived from your participant ID, so two files you build cannot
+be joined to each other.
+
+The tab shows the complete set of rows before anything is written to disk, and
+the export is a pure function of what you see, so the preview and the file cannot
+disagree.
+
+No research team is collecting these files yet, and the tool deliberately has no
+address to send one to. A formal study needs ethics review and a consent process
+first; see the roadmap below.
+
+---
+
 ## Device coverage
 
 **510-thread carts:** CCELL ceramic / quartz / cotton wick — multiple voltage and resistance configurations

@@ -163,6 +163,130 @@ async function hashPassphrase(pid) {
 const KEY_SESSIONS = "nndmt_sessions_v1";
 const KEY_POOL     = "nndmt_pool_v1";
 const KEY_PID      = "nndmt_pid_v1";
+const KEY_AGEBAND  = "nndmt_ageband_v1";
+
+// ─── Research contribution export ──────────────────────────────────────────
+// A contribution file is built here, on the participant's own device, and is
+// never sent anywhere by this page. There is no server, no account and no
+// network call: the participant downloads the file and decides for themselves
+// whether to pass it to a research team.
+//
+// What a contribution leaves out, and why:
+//   · free-text notes — the single most re-identifying field in the dataset
+//   · the participant ID, hashed or otherwise — a stable ID across a small
+//     community lets rows be linked back to a person
+//   · exact timestamps — rounded to the ISO week
+//   · exact device strings — reduced to category and coil material
+//   · exact age — reported in bands, and only if the participant enters one
+// A within-file "set" number keeps one person's sessions grouped so repeated
+// attempts are still analysable, without carrying any identifier out.
+
+const AGE_BANDS = [
+  { v: "",      label: "Prefer not to say (leave blank)" },
+  { v: "18_24", label: "18–24" },
+  { v: "25_34", label: "25–34" },
+  { v: "35_44", label: "35–44" },
+  { v: "45_54", label: "45–54" },
+  { v: "55_64", label: "55–64" },
+  { v: "65_up", label: "65 or older" },
+];
+
+// ISO week of a timestamp, e.g. "2026-W52". Week granularity keeps seasonal
+// and cycle-level analysis possible while removing the exact day.
+function isoWeek(ts) {
+  const d = new Date(ts);
+  if (isNaN(d)) return "";
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((t - yearStart) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+// Device category + coil material only. "510 ccell 1.4Ω 2.8V (5.6W)" becomes
+// "510 cart / ceramic": the combination of a rare device and a date is the
+// most likely route back to a person in a community this size.
+const DEVCAT_LABELS = {
+  "510": "510 cart", pod: "pod system", erig: "e-rig / TC wax device",
+  emesh: "e-mesh RDA", subohm: "sub-ohm tank / RTA", tc: "TC vaporizer",
+  glass: "glass pipe + torch", custom: "other / custom",
+};
+function coarseDevice(s) {
+  const cat = DEVCAT_LABELS[s.devCat] || "unspecified";
+  const d = (s.device || "").toLowerCase();
+  const mat = /ccell|ceramic/.test(d) ? "ceramic"
+            : /quartz/.test(d) ? "quartz"
+            : /cotton/.test(d) ? "cotton"
+            : /mesh|ss316/.test(d) ? "steel mesh"
+            : /induction|glass path|daab/.test(d) ? "induction"
+            : "";
+  return mat ? `${cat} / ${mat}` : cat;
+}
+
+// 10 °C bands. The dose model's own uncertainty is ±18–40%, so a banded
+// temperature loses nothing that the estimate could support anyway.
+function tempBand(t) {
+  if (t === null || t === undefined || isNaN(t)) return "";
+  const lo = Math.floor(t / 10) * 10;
+  return `${lo}-${lo + 9}`;
+}
+
+// 2.5 mg bands, for the same reason.
+function doseBand(mg) {
+  if (mg === null || mg === undefined || isNaN(mg)) return "";
+  const lo = Math.floor(mg / 2.5) * 2.5;
+  return `${lo}-${lo + 2.5}`;
+}
+
+const CONTRIB_FIELDS = [
+  "contribution_set", "week", "age_band", "device_class", "temp_band_c",
+  "dose_band_mg", "dose_zone", "onset_to_first_inhale", "kip_at_first_inhale",
+  "kip_at_peak", "outcome", "time_to_pain_change", "psychedelic_intensity_0_10",
+  "sitter", "physical_side_effects", "psychological_side_effects",
+];
+
+// Build the rows that would leave the device. Pure function, so the preview
+// the participant reads and the file they download cannot drift apart.
+function buildContribution(sessions, ageBand) {
+  const set = Math.random().toString(36).slice(2, 8);
+  return sessions.map(s => ({
+    contribution_set: set,
+    week: isoWeek(s.ts),
+    age_band: ageBand || "",
+    device_class: coarseDevice(s),
+    temp_band_c: tempBand(s.tempC),
+    dose_band_mg: doseBand(s.mgEst),
+    dose_zone: s.zone || "",
+    onset_to_first_inhale: s.onsetToVape || "",
+    kip_at_first_inhale: s.kipAtVape || "",
+    kip_at_peak: s.kipPeak || "",
+    outcome: s.outcome || "",
+    time_to_pain_change: s.timeToEffect || "",
+    psychedelic_intensity_0_10: s.intensity,
+    sitter: s.sitter || "",
+    physical_side_effects: (s.physicalFx || []).join("; "),
+    psychological_side_effects: (s.mentalFx || []).join("; "),
+  }));
+}
+
+function contributionCSV(rows) {
+  const esc = v => {
+    const str = v === null || v === undefined ? "" : String(v);
+    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+  return [CONTRIB_FIELDS.join(",")]
+    .concat(rows.map(r => CONTRIB_FIELDS.map(f => esc(r[f])).join(",")))
+    .join("\n");
+}
+
+function downloadFile(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
 // ─── Styles ───────────────────────────────────────────────────────────────
 const S = {
@@ -247,6 +371,10 @@ function App() {
   const [pidInput, setPidInput] = useState("");
   const [generatedId, setGeneratedId] = useState("");
 
+  // Research contribution
+  const [ageBand, setAgeBand] = useState("");
+  const [contribPreview, setContribPreview] = useState(null);
+
   // Sessions (personal + pool)
   const [sessions, setSessions] = useState([]);
   const [pool, setPool] = useState([]);
@@ -268,6 +396,10 @@ function App() {
         const ir = await window.storage.get(KEY_PID);
         if (ir) setPid(ir.value);
       } catch {}
+      try {
+        const ar = await window.storage.get(KEY_AGEBAND);
+        if (ar) setAgeBand(ar.value);
+      } catch {}
       setLoading(false);
     }
     load();
@@ -287,6 +419,11 @@ function App() {
   const savePid = useCallback(async (id) => {
     setPid(id);
     try { await window.storage.set(KEY_PID, id); } catch(e) { console.error(e); }
+  }, []);
+
+  const saveAgeBand = useCallback(async (band) => {
+    setAgeBand(band);
+    try { await window.storage.set(KEY_AGEBAND, band); } catch(e) { console.error(e); }
   }, []);
 
   // ── Dose calculation ──
@@ -547,7 +684,7 @@ function App() {
     <div style={S.app}>
       {/* Tabs */}
       <div style={S.tabs}>
-        {[["calc","Calculator + Log"],["mydata","My sessions"],["aggregate","Community data"],["id","Participant ID"]].map(([k,lbl]) => (
+        {[["calc","Calculator + Log"],["mydata","My sessions"],["aggregate","Community data"],["contribute","Contribute my data"],["id","Participant ID"]].map(([k,lbl]) => (
           <div key={k} style={{ ...S.tab, ...(tab === k ? S.tabActive : {}) }} onClick={() => setTab(k)}>{lbl}</div>
         ))}
       </div>
@@ -1093,6 +1230,149 @@ function App() {
             ))
           }
           {pool.length > 25 && <div style={{ textAlign: "center", fontSize: 12, color: "#898781", padding: 8 }}>Showing 25 of {pool.length} entries</div>}
+        </div>
+      )}
+
+      {/* ── CONTRIBUTE TAB ── */}
+      {tab === "contribute" && (
+        <div>
+          <Card>
+            <Lbl>Contribute my data to research</Lbl>
+            <p style={{ fontSize: 12, color: "#52514e", lineHeight: 1.7 }}>
+              This builds a file of your logged sessions in a form meant for a research team, with the
+              fields that could point back to you taken out. Nothing is sent from this page. There is
+              no server, no account and no sign-up behind this button: the file is made in your
+              browser, saved to your device, and it is your decision whether to pass it on to anyone.
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 10, marginTop: 12 }}>
+              <div style={{ background: "#e1f5ee", border: "1px solid #1baf7a", borderRadius: 8, padding: "10px 12px" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#0f6e56", marginBottom: 6 }}>WHAT GOES IN THE FILE</div>
+                <div style={{ fontSize: 11, color: "#0f6e56", lineHeight: 1.8 }}>
+                  Device class (category and coil only)<br/>
+                  Temperature, in 10 °C bands<br/>
+                  Estimated dose, in 2.5 mg bands<br/>
+                  Week of the attempt, not the day<br/>
+                  Kip at first inhale and at peak<br/>
+                  Onset timing and time to pain change<br/>
+                  Outcome, intensity, sitter<br/>
+                  Side effects you ticked<br/>
+                  Age band, only if you choose one
+                </div>
+              </div>
+              <div style={{ background: "#f0efec", border: "1px solid #e0dfd9", borderRadius: 8, padding: "10px 12px" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#52514e", marginBottom: 6 }}>WHAT STAYS ON YOUR DEVICE</div>
+                <div style={{ fontSize: 11, color: "#52514e", lineHeight: 1.8 }}>
+                  Your notes — every word, always<br/>
+                  Your participant ID, hashed or not<br/>
+                  Exact dates and times<br/>
+                  Exact voltage, resistance, wattage<br/>
+                  Exact dose and temperature figures<br/>
+                  Your exact age<br/>
+                  Your name, email, location — the tracker never asks for these in the first place
+                </div>
+              </div>
+            </div>
+            <div style={{ fontSize: 11, color: "#898781", lineHeight: 1.7, marginTop: 10 }}>
+              Sessions in one file share a random set number, so a researcher can see that several
+              attempts came from one person and study how outcomes changed across them. The number is
+              new every time you build a file, and is not your participant ID — two files you make
+              cannot be joined together, by a researcher or by anyone else.
+            </div>
+          </Card>
+
+          <Card>
+            <Lbl>Age band (optional)</Lbl>
+            <p style={{ fontSize: 11, color: "#898781", lineHeight: 1.6, marginBottom: 2 }}>
+              Age is one of the few things a research team would ask for that the tracker doesn't
+              already hold. Bands, never a date of birth or an exact age. Leave it blank and the
+              field goes out empty.
+            </p>
+            <select style={{ ...S.select, marginTop: 8 }} value={ageBand} onChange={e => saveAgeBand(e.target.value)}>
+              {AGE_BANDS.map(b => <option key={b.v} value={b.v}>{b.label}</option>)}
+            </select>
+          </Card>
+
+          <Card>
+            <Lbl>Build and review the file</Lbl>
+            {!sessions.length ? (
+              <div style={S.empty}>No sessions logged yet — nothing to contribute.</div>
+            ) : (
+              <>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <button style={{ ...S.btn, ...S.btnPrimary }}
+                    onClick={() => setContribPreview(buildContribution(sessions, ageBand))}>
+                    Build from my {sessions.length} session{sessions.length !== 1 ? "s" : ""}
+                  </button>
+                  <span style={{ fontSize: 11, color: "#898781" }}>
+                    Shows you every row before anything is saved to your device
+                  </span>
+                </div>
+
+                {contribPreview && (
+                  <div style={{ marginTop: 14 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
+                      This is the whole file — {contribPreview.length} row{contribPreview.length !== 1 ? "s" : ""}, nothing else.
+                    </div>
+                    <div style={{ overflowX: "auto", border: "1px solid #e0dfd9", borderRadius: 8 }}>
+                      <table style={{ borderCollapse: "collapse", fontSize: 10, width: "100%" }}>
+                        <thead>
+                          <tr>
+                            {CONTRIB_FIELDS.map(f => (
+                              <th key={f} style={{ textAlign: "left", padding: "6px 8px", background: "#f8f8f6", borderBottom: "1px solid #e0dfd9", color: "#52514e", whiteSpace: "nowrap", fontWeight: 600 }}>{f}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {contribPreview.map((r, i) => (
+                            <tr key={i}>
+                              {CONTRIB_FIELDS.map(f => (
+                                <td key={f} style={{ padding: "5px 8px", borderBottom: "1px solid #f0efec", color: "#0b0b0b", whiteSpace: "nowrap", fontFamily: "'JetBrains Mono', monospace" }}>
+                                  {r[f] === "" || r[f] === null || r[f] === undefined ? "—" : String(r[f])}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                      <button style={{ ...S.btn, ...S.btnSuccess }}
+                        onClick={() => downloadFile(`ch_dmt_contribution_${contribPreview[0].contribution_set}.csv`, contributionCSV(contribPreview), "text/csv")}>
+                        Save as CSV
+                      </button>
+                      <button style={S.btn}
+                        onClick={() => downloadFile(`ch_dmt_contribution_${contribPreview[0].contribution_set}.json`, JSON.stringify({ instrument: "ch-dmt-abort-outcome-tracker", schema: "contribution-v1", built: isoWeek(new Date().toISOString()), rows: contribPreview }, null, 2), "application/json")}>
+                        Save as JSON
+                      </button>
+                      <button style={S.btn} onClick={() => setContribPreview(null)}>Discard</button>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#898781", marginTop: 8, lineHeight: 1.6 }}>
+                      Saving puts the file in your downloads folder and nowhere else. Where it goes
+                      after that is up to you, and you can open it in any spreadsheet first to read
+                      exactly what you would be handing over.
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
+
+          <Card>
+            <Lbl>Before you send it to anyone</Lbl>
+            <div style={{ fontSize: 12, color: "#52514e", lineHeight: 1.8 }}>
+              A file like this is useful to researchers because it is detailed, and detail is also
+              what makes a dataset re-identifiable. Removing names is not the whole of it: an unusual
+              device, an unusual week and an unusual outcome can be distinctive together even with no
+              identifier attached, which is why those three are coarsened here.<br/><br/>
+              How you send it matters as much as what is in it. An email carries your address; a
+              Discord upload carries your handle. If you want the contents separated from your
+              identity, that has to be arranged with whoever receives it, not here.<br/><br/>
+              No research team is collecting these files yet. There is no address in this tool to
+              send one to, on purpose: a formal study needs ethics review and a consent process
+              first, and that work is under way. Building a file now is for your own records, and so
+              that you can see what contributing would involve before anyone asks you to.
+            </div>
+          </Card>
         </div>
       )}
 
