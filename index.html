@@ -123,6 +123,21 @@ const sohmProfiles = {
 
 function wToTemp(w) { return Math.round(80 + w * 4.5); }
 
+// 510 carts need their own curve. wToTemp was fitted to pod and sub-ohm coils
+// running 10-30W: a big mesh coil in a fast airflow. A cart is a small ceramic
+// core in a slow draw at 4-8W, and gets far hotter per watt. Run through
+// wToTemp, a 1.4 ohm cart at 2.8V reads 105C and is flagged too cool to work —
+// the setup the vape setup guide tells people to start at.
+//
+// Fitted to the published cart table (2.4-2.8V = 165-185C, 3.0-3.4V = 195-215C,
+// 3.6V+ = 230C), which is VOLTAGE data from one cart whose resistance was never
+// recorded. CART_ANCHOR_R is our assumption about that cart, and it is the only
+// open question in this model: changing it rescales every cart estimate.
+// At 1.4 ohm the target band works out at 4.1-5.6W, matching the setup guide.
+// At 1.0 ohm it would be 5.8-7.8W. Fits the table to within 2C either way.
+const CART_ANCHOR_R = 1.4;
+function cartWToTemp(w) { return Math.round(115 + w * 8.8 * CART_ANCHOR_R); }
+
 function tempEfficiency(tempC, material) {
   const base = material === "ss316l" || material === "ceramic" ? 0.90
              : material === "quartz" ? 0.72 : 0.42;
@@ -296,8 +311,8 @@ function App() {
     if (devCat === "510") {
       const mat = coil510 === "ccell" ? "ceramic" : coil510 === "quartz" ? "quartz" : "cotton";
       const w = (volt510 * volt510) / res510;
-      tempC = wToTemp(w); tempEff = tempEfficiency(tempC, mat);
-      devLabel = `510 ${coil510} ${volt510}V`;
+      tempC = cartWToTemp(w); tempEff = tempEfficiency(tempC, mat);
+      devLabel = `510 ${coil510} ${res510}Ω ${volt510}V (${w.toFixed(1)}W)`;
     } else if (devCat === "pod") {
       const pd = podProfiles[podDev];
       const w = podW === "auto" ? (pd?.dW[podRes] || 14) : parseFloat(podW);
